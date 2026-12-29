@@ -31,7 +31,7 @@ static bool haveLatestStatus=false;
 static uint32_t latestStatusMillis=0;
 static uint32_t pageGeneration=1;
 
-enum ScreenKind : uint8_t { SCREEN_HOME=0, SCREEN_PLAYERS, SCREEN_ALBUM_ARTISTS, SCREEN_ALBUM_GRID, SCREEN_ALBUM, SCREEN_SEARCH, SCREEN_SEARCH_RESULTS, SCREEN_NOW, SCREEN_APPS, SCREEN_RADIOS, SCREEN_BROWSE };
+enum ScreenKind : uint8_t { SCREEN_HOME=0, SCREEN_PLAYERS, SCREEN_ALBUM_ARTISTS, SCREEN_ALBUM_GRID, SCREEN_ALBUM, SCREEN_SEARCH, SCREEN_SEARCH_RESULTS, SCREEN_NOW, SCREEN_APPS, SCREEN_RADIOS, SCREEN_FAVORITES, SCREEN_BROWSE };
 struct NavState { ScreenKind kind=SCREEN_HOME; int id=0; String name; std::vector<String> command; };
 static NavState currentScreen;
 static std::vector<NavState> navStack;
@@ -115,7 +115,7 @@ static void clear();
 static void freeGrid();
 static void showAlbum(int id);static void albumGridPage(int,const String&);static void trackActions(int);static void albumActions(int,const String&);static void closeModal(lv_event_t*);
 static void home(lv_event_t*);static void players(lv_event_t*);static void albumsPage(lv_event_t*);static void searchPage(lv_event_t*);static void nowPage(lv_event_t*);
-static void appsPage(lv_event_t*);static void radiosPage(lv_event_t*);static void browsePage(const String&,const std::vector<String>&);
+static void appsPage(lv_event_t*);static void radiosPage(lv_event_t*);static void favoritesPage(lv_event_t*);static void browsePage(const String&,const std::vector<String>&);
 static void renderRadioSearchResults();
 static void renderState(const NavState&);static void resetHome();static void pushState(const NavState&);static void showAlbumState(int id);static bool gridItemNearViewport(const GridPending&);
 static String albumArtworkKey(const LyrionAlbum&);
@@ -656,7 +656,7 @@ static void renderState(const NavState&st){
     switch(st.kind){
         case SCREEN_HOME: home(nullptr); break; case SCREEN_PLAYERS: players(nullptr); break; case SCREEN_ALBUM_ARTISTS: albumsPage(nullptr); break;
         case SCREEN_ALBUM_GRID: albumGridPage(st.id,st.name); break; case SCREEN_ALBUM: showAlbum(st.id); break; case SCREEN_SEARCH: searchPage(nullptr); break;
-        case SCREEN_SEARCH_RESULTS: renderSearchResults(); break; case SCREEN_NOW: nowPage(nullptr); break; case SCREEN_APPS: appsPage(nullptr); break; case SCREEN_RADIOS: radiosPage(nullptr); break;
+        case SCREEN_SEARCH_RESULTS: renderSearchResults(); break; case SCREEN_NOW: nowPage(nullptr); break; case SCREEN_APPS: appsPage(nullptr); break; case SCREEN_RADIOS: radiosPage(nullptr); break; case SCREEN_FAVORITES: favoritesPage(nullptr); break;
         case SCREEN_BROWSE: browsePage(st.name,st.command); break;
     }
 }
@@ -687,12 +687,12 @@ static void players(lv_event_t*){
 static void nav(lv_event_t*e){
     String s=(const char*)lv_event_get_user_data(e); NavState n;
     if(s=="albums") n.kind=SCREEN_ALBUM_ARTISTS; else if(s=="search") n.kind=SCREEN_SEARCH; else if(s=="now") n.kind=SCREEN_NOW;
-    else if(s=="players") n.kind=SCREEN_PLAYERS; else if(s=="apps") n.kind=SCREEN_APPS; else n.kind=SCREEN_RADIOS; pushState(n);
+    else if(s=="players") n.kind=SCREEN_PLAYERS; else if(s=="apps") n.kind=SCREEN_APPS; else if(s=="favorites") n.kind=SCREEN_FAVORITES; else n.kind=SCREEN_RADIOS; pushState(n);
 }
 static void home(lv_event_t*){
     clear();head("Lyrion Touch");lv_obj_t*l=lv_label_create(content);lv_label_set_text(l,("Player: "+(pname.isEmpty()?"-":pname)).c_str());lv_obj_align(l,LV_ALIGN_TOP_LEFT,10,5);
-    const char*n[]={"Alben-Interpreten","Suche","Aktuelle Wiedergabe","Player wechseln","Anwendungen","Radios"}; const char*i[]={"albums","search","now","players","apps","radios"};
-    for(int idx=0;idx<6;idx++){int row=idx/2,col=idx%2;lv_obj_t*b=B(content,n[idx],210,52);lv_obj_align(b,LV_ALIGN_TOP_MID,col?110:-110,45+row*60);lv_obj_add_event_cb(b,nav,LV_EVENT_CLICKED,(void*)i[idx]);}
+    const char*n[]={"Alben-Interpreten","Suche","Aktuelle Wiedergabe","Player wechseln","Anwendungen","Favoriten","Radios"}; const char*i[]={"albums","search","now","players","apps","favorites","radios"};
+    for(int idx=0;idx<7;idx++){int row=idx/2,col=idx%2;lv_obj_t*b=B(content,n[idx],210,52);lv_obj_align(b,LV_ALIGN_TOP_MID,col?110:-110,45+row*60);lv_obj_add_event_cb(b,nav,LV_EVENT_CLICKED,(void*)i[idx]);}
 }
 static void queueBrowseAction(const LyrionBrowseAction&a){
     if(pid.isEmpty()||!a.valid||a.parts.empty())return; ControlJob job;job.type=CONTROL_BROWSE_EXEC;job.commandCount=(uint8_t)min((size_t)8,a.parts.size());
@@ -809,6 +809,19 @@ static void radiosPage(lv_event_t*){
         }
     }
     if((!favOk||radioFavoritesKeep.empty())&&(!radioOk||browseItems.empty())) listText(list,"Keine Radios oder Favoriten vorhanden.");
+}
+
+static void favoritesPage(lv_event_t*){
+    radioFavoritesKeep.clear();
+    const bool ok=C->getFavorites(radioFavoritesKeep);
+    browseItems=radioFavoritesKeep;
+    clear();head("Favoriten");
+    lv_obj_t*list=listBox(content,405);
+    if(!ok||browseItems.empty()){listText(list,"Keine Favoriten vorhanden.");return;}
+    for(int i=0;i<(int)browseItems.size();i++){
+        lv_obj_t*b=listButton(list,browseItems[i].text,54);
+        lv_obj_add_event_cb(b,browsePick,LV_EVENT_CLICKED,(void*)(intptr_t)i);
+    }
 }
 
 
