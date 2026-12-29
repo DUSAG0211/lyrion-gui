@@ -433,14 +433,12 @@ bool LyrionClient::seek(const String&p,float seconds){
 
 bool LyrionClient::startSubscription(const String&p,uint16_t cliPort){
     stopSubscription();
-    if(WiFi.status()!=WL_CONNECTED) return false;
+    // Keep the player even if connecting fails, so reconnectSubscription() can retry.
     subPlayer=p;
+    if(WiFi.status()!=WL_CONNECTED) return false;
     subStatus=LyrionStatus{};
     subLineLen=0;
-    if(!cli.connect(host.c_str(),cliPort)) {
-        subPlayer="";
-        return false;
-    }
+    if(!cli.connect(host.c_str(),cliPort)) return false;
     cli.print(subPlayer+" status - 1 tags:galdtJ4N subscribe:3\n");
     return true;
 }
